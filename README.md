@@ -23,8 +23,8 @@ flowchart TD
     A --> M[Gemini]
     S -->|DONE or NEEDS_HELP| L
     M --> A --> G -->|JSON: response, needs_help, help_request| L
-    L -->|follow-up: SendMessage or --conversation| S
-    L -->|follow-up: SendMessage or --conversation| G
+    L -->|follow-up: SendMessage| S
+    L -->|follow-up: --conversation id| G
     L -->|one checked answer| U
 ```
 
