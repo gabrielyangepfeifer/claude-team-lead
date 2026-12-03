@@ -68,6 +68,15 @@ class T(unittest.TestCase):
         self.assertEqual(ask_gemini.help_request("tried a\nNEEDS_HELP: which db?"), "which db?")
         self.assertEqual(ask_gemini.help_request("NEEDS_HELP:"), "(no details given)")
 
+    def test_quoted_marker_with_done_is_not_help(self):
+        r = "The code checks for `NEEDS_HELP:` in replies.\nNEEDS_HELP: appears in the docs too\nmore\nDONE: reviewed"
+        self.assertIsNone(ask_gemini.help_request(r))
+        self.assertIsNone(ask_gemini.help_request("see NEEDS_HELP: x in text\nnothing else"))
+
+    def test_final_marker_extracted(self):
+        r = "tried a\nand b\nNEEDS_HELP: which db?\nit matters"
+        self.assertEqual(ask_gemini.help_request(r), "which db?\nit matters")
+
     def test_end_to_end_with_fake(self):
         p = self.run_script("--mode", "read", "--prompt", "hello")
         self.assertEqual(p.returncode, 0, p.stderr)

@@ -53,11 +53,22 @@ def build_command(agy: str, mode: str, effort: str, prompt: str, timeout_s: int,
 
 
 def help_request(response: str):
-    """Text after the last 'NEEDS_HELP:' in Gemini's reply, or None."""
-    i = (response or "").rfind("NEEDS_HELP:")
-    if i < 0:
+    """Text of a real NEEDS_HELP: marker, or None.
+
+    Counts only when a line starts with the marker within the last 15 non-empty
+    lines and the reply does not end with a DONE: line. Quoted mentions elsewhere
+    in the text are ignored.
+    """
+    lines = [ln for ln in (response or "").splitlines() if ln.strip()]
+    if not lines or lines[-1].strip().startswith("DONE:"):
         return None
-    return response[i + len("NEEDS_HELP:"):].strip() or "(no details given)"
+    tail = lines[-15:]
+    for i in range(len(tail) - 1, -1, -1):
+        st = tail[i].strip()
+        if st.startswith("NEEDS_HELP:"):
+            text = "\n".join([st[len("NEEDS_HELP:"):]] + tail[i + 1:]).strip()
+            return text or "(no details given)"
+    return None
 
 
 def parse_output(stdout: str) -> dict:
@@ -107,8 +118,10 @@ def main(argv=None) -> int:
         p = subprocess.run(cmd, cwd=workdir, capture_output=True, text=True, timeout=a.timeout + 60)
         out, err, code = p.stdout, p.stderr, p.returncode
     except subprocess.TimeoutExpired as e:
-        out, err, code = (e.stdout or ""), "timed out", 124
+        out, err, code = (e.stdout or ""), (e.stderr or ""), 124
         out = out.decode() if isinstance(out, bytes) else out
+        err = err.decode() if isinstance(err, bytes) else err
+        err = (err + "\ntimed out").strip()
     data = parse_output(out)
 
     log_dir = Path(a.log_dir)
@@ -117,12 +130,13 @@ def main(argv=None) -> int:
     log.write_text(json.dumps({"cmd": cmd[:-1] + ["--print=<prompt>"], "dir": str(workdir), "mode": a.mode,
                                "prompt": prompt, "exit": code, "stdout": out, "stderr": err}, indent=1))
 
+    help_text = help_request(data.get("response", ""))
     result = {
         "ok": data.get("status") == "SUCCESS",
         "status": data.get("status") or f"no JSON (exit {code})",
         "response": data.get("response", ""),
-        "needs_help": help_request(data.get("response", "")) is not None,
-        "help_request": help_request(data.get("response", "")),
+        "needs_help": help_text is not None,
+        "help_request": help_text,
         "denied_actions": data.get("denied_actions", []),
         "conversation_id": data.get("conversation_id"),
         "seconds": round(time.time() - t0, 1),
